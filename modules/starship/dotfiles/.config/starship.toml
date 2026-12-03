@@ -1,3 +1,6 @@
+[hostname]
+disabled = true
+
 [package]
 disabled = true
 
