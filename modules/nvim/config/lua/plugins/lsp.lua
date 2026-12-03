@@ -32,6 +32,7 @@ return {
                     "ruff",
                     "rust_analyzer",
                     "terraformls",
+                    "ty",
                 },
                 automatic_enable = true,
             })
