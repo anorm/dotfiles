@@ -29,6 +29,7 @@ return {
                     "clangd",
                     "docker_language_server",
                     "pyright",
+                    "ruff",
                     "rust_analyzer",
                     "terraformls",
                 },
