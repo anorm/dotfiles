@@ -27,6 +27,7 @@ return {
             require("mason-lspconfig").setup({
                 ensure_installed = {
                     "clangd",
+                    "docker_language_server",
                     "pyright",
                     "rust_analyzer",
                     "terraformls",
