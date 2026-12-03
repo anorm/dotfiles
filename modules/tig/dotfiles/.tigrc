@@ -6,7 +6,7 @@ set main-view = \
     author:maxWidth=20 \
     commit-title:graph=v2,refs=true
 
-bind generic y +sh -c 'printf "%s" "$1" | pbcopy && printf "Copied %s to clipboard\\n" "$1"' -- %(commit)
+bind generic y +sh -c 'printf "%s" "$1" | osc-copy && printf "Copied %s to clipboard\\n" "$1"' -- %(commit)
 
 bind main <Ctrl-r> !git history reword %(commit)
 
