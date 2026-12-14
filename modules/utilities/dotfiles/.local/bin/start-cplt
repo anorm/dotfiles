@@ -1,0 +1,109 @@
+#!/usr/bin/zsh -f
+
+setopt err_exit no_unset pipe_fail
+
+prog=${0:t}
+script_dir=${0:A:h}
+
+usage() {
+    print -rl -- \
+        "Usage: $prog [-h|--help] [-n|--dryrun] [AGENT [ARGS...]]" \
+        "" \
+        "Launch AGENT inside the cplt sandbox. AGENT defaults to pi." \
+        "Any ARGS are passed through to AGENT." \
+        "Supported agents: copilot, opencode, antigravity, pi, claude, goose, dsh, shell" \
+        "" \
+        "Options:" \
+        "  -h, --help    Show this help and exit" \
+        "  -n, --dryrun  Print the cplt command instead of running it"
+}
+
+zparseopts -D -F -- h=help -help=help n=dryrun -dryrun=dryrun || { usage >&2; exit 2 }
+(( $#help )) && { usage; exit 0 }
+
+agent=${1:-pi}
+(( $# )) && shift
+
+cplt_args+=(
+    --agent "$agent"
+    --verbose
+    --use-bubblewrap
+    --allow-localhost-any
+    --no-proxy-forced
+    --allow-read /etc/gitconfig
+)
+agent_args=( "$@" )
+
+# Allow execution of specific commands
+command_list=(
+    git
+    mariadb
+    node
+    python
+    tmux
+    uv
+    zsh
+)
+typeset -aU exec_paths
+for cmd in $command_list; do
+    (( $+commands[$cmd] )) || continue
+    bin=${commands[$cmd]:A}
+    [[ $bin == /nix/store/* ]] || continue
+
+    exec_paths+=(
+        ${bin:h:h}
+    )
+
+    if [[ $bin == /nix/store/* ]]; then
+        exec_paths+=(
+            ${(M)${(f)"$(nix-store -q --references $bin)"}:#*-glibc-<->.<->(|-<->)}
+        )
+    fi
+
+    case $cmd in
+        git) exec_paths+=( ${$(git var GIT_SHELL_PATH):A:h} ) ;;
+    esac
+done
+for dir in $exec_paths; do
+   cplt_args+=( --allow-exec $dir )
+done
+for dir in $exec_paths; do
+    if [[ $dir == /nix* ]]; then
+        cplt_args+=( --allow-read /nix )
+        break
+    fi
+done
+
+# GitPython may bypass the git guard
+export GIT_PYTHON_GIT_EXECUTABLE="${commands[git]}"
+cplt_args+=(
+    --pass-env GIT_PYTHON_GIT_EXECUTABLE
+)
+
+# Agent specifics
+if [[ $agent == pi ]]; then
+    cplt_args+=(
+        --allow-exec ~/.pi/agent/install/
+    )
+
+    # Allow reading the installed extensions paths
+    pi list | sed -n 's/^    //p' |
+    while IFS= read -r entry; do
+        if [[ -f "$entry" ]]; then
+            cplt_args+=(--allow-read "${entry:h}")
+        elif [[ -d "$entry" ]]; then
+            cplt_args+=(--allow-read "$entry")
+        fi
+    done
+fi
+
+cplt_cmd=( cplt )
+(( $#cplt_args )) && cplt_cmd+=( "${cplt_args[@]}" )
+(( $#agent_args )) && cplt_cmd+=( -- "${agent_args[@]}" )
+
+if (( $#dryrun )); then
+    print -r -- ${(pj: \\\n    :)${(q-)cplt_cmd}}
+    exit 0
+fi
+
+exec "${cplt_cmd[@]}"
