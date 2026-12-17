@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "Error: Not inside a Git worktree" >&2
+    exit 1
+fi
+
+git_dir=$(git rev-parse --absolute-git-dir)
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+
+if [[ "$git_dir" == "$common_dir" ]]; then
+    echo "Error: Cannot end main worktree" >&2
+    exit 1
+fi
+
+if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+    echo "Error: There are uncommitted changes or untracked files" >&2
+    exit 1
+fi
+
+worktree=$(git rev-parse --show-toplevel)
+main_worktree=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+
+cd "$main_worktree"
+echo "Removing worktree $worktree..."
+git worktree remove "$worktree"
+
+echo "Pruning worktrees..."
+git worktree prune -v
+
+if [ -n "${TMUX:-}" ]; then
+    echo "Press ENTER to close tmux window (or ctrl-c to skip)"
+    read -r
+    tmux kill-window -t "$TMUX_PANE"
+fi

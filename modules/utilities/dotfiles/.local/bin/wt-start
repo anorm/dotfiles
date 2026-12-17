@@ -1,0 +1,67 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: $(basename "$0") <slug> [base_ref]" >&2
+  echo "  slug: lowercase letters, digits and hyphens; must start with a letter" >&2
+  echo "  base_ref: ref to branch from (default: main); ignored if branch <slug> exists" >&2
+}
+
+if [ ! -d "${MY_WORKFOREST_ROOT:-}" ]; then
+    echo "Error: MY_WORKFOREST_ROOT is not set or not a directory" >&2
+    exit 1
+fi
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  usage
+  exit 1
+fi
+
+slug=$1
+base_ref=${2:-main}
+
+if [[ ! "$slug" =~ ^[a-z][a-z0-9-]*$ ]]; then
+  echo "Error: Invalid slug '$slug'" >&2
+  usage
+  exit 1
+fi
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Error: Not inside a Git worktree" >&2
+  exit 1
+fi
+
+main_worktree=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+main_basename=$(basename "$main_worktree")
+worktree_name="$main_basename-$slug"
+worktree_dir="$MY_WORKFOREST_ROOT/$worktree_name"
+
+if git show-ref --verify --quiet "refs/heads/$slug"; then
+  if git worktree list --porcelain | grep -qxF "branch refs/heads/$slug"; then
+    echo "Error: Branch '$slug' is already checked out in a worktree" >&2
+    exit 1
+  fi
+  if [ $# -eq 2 ]; then
+    echo "Warning: Branch '$slug' already exists; ignoring base_ref '$base_ref'" >&2
+  fi
+  git worktree add "$worktree_dir" "$slug"
+else
+  if ! git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null; then
+    echo "Error: Invalid base_ref '$base_ref'" >&2
+    exit 1
+  fi
+  git worktree add -b "$slug" "$worktree_dir" "$base_ref"
+fi
+
+if [ -e "$worktree_dir/pyproject.toml" ]; then
+    cd "$worktree_dir"
+    python -m venv --copies .venv
+    uv sync
+fi
+
+if [ -n "${TMUX:-}" ]; then
+  tmux new-window -c "$worktree_dir" -n "$main_basename [$slug]"
+else
+  echo "New worktree prepared at:"
+  echo "$worktree_dir"
+fi
