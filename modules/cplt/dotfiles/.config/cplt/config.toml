@@ -1,0 +1,16 @@
+[proxy]
+forced = true
+inject_github_token = true
+
+[sandbox]
+refuse_unenforced = true
+allow_copilot_host_persistence = false
+mask_missing_deny_paths = true
+brief = true
+strip_otlp_vendor_auth = true
+allow_git_config_write = false
+allow_git_worktrees = true
+use_bubblewrap = true
+
+[allow]
+read = ["/etc/gitcnofig"]
